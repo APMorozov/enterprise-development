@@ -1,3 +1,4 @@
+using DryCleaner.Application.Contracts.Order;
 using DryCleaner.Generator.Generator;
 using DryCleaner.Generator.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +40,7 @@ public class GeneratorService(
             var count = Math.Min(settings.BatchSize, settings.PayloadLimit - sent);
             var batch = OrderGenerator.Generate(count, settings.ClientIds, settings.ProductIds);
 
-            await producer.SendAsync(batch, stoppingToken);
+            await SendWithRetry(producer, batch, settings, stoppingToken);
             sent += batch.Count;
 
             logger.LogInformation("Sent {sent} of {total} orders.", sent, settings.PayloadLimit);
@@ -50,5 +51,47 @@ public class GeneratorService(
 
         if (sent == settings.PayloadLimit)
             logger.LogInformation("Finished sending {total} orders.", sent);
+    }
+
+    /// <summary>
+    /// Повторяет отправку одного пакета при ошибке в пределах заданного количества попыток.
+    /// </summary>
+    /// <param name="producer">Сервис отправки заказов.</param>
+    /// <param name="batch">Пакет заказов.</param>
+    /// <param name="settings">Настройки количества повторов и паузы между ними.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Задача отправки пакета заказов.</returns>
+    private async Task SendWithRetry(
+        IProducerService producer,
+        IList<OrderCreateUpdateDto> batch,
+        GeneratorOptions settings,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt <= settings.MaxRetryCount; attempt++)
+        {
+            try
+            {
+                await producer.SendAsync(batch, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == settings.MaxRetryCount)
+                {
+                    logger.LogError(ex, "Could not send a batch of {count} orders. Retry limit of {limit} reached.",
+                        batch.Count, settings.MaxRetryCount);
+                    throw;
+                }
+
+                logger.LogWarning(ex, "Could not send a batch of {count} orders. Retry {retry} of {limit} in {delay}s.",
+                    batch.Count, attempt + 1, settings.MaxRetryCount, settings.RetryDelay);
+
+                await Task.Delay(TimeSpan.FromSeconds(settings.RetryDelay), cancellationToken);
+            }
+        }
     }
 }

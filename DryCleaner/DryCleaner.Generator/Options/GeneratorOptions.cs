@@ -26,6 +26,18 @@ public class GeneratorOptions
     public int WaitTime { get; set; }
 
     /// <summary>
+    /// Пауза перед повторной отправкой пакета в секундах.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int RetryDelay { get; set; } = 5;
+
+    /// <summary>
+    /// Максимальное количество повторных отправок пакета после первой попытки.
+    /// </summary>
+    [Range(0, int.MaxValue)]
+    public int MaxRetryCount { get; set; } = 3;
+
+    /// <summary>
     /// Идентификаторы существующих клиентов.
     /// </summary>
     [Required]
