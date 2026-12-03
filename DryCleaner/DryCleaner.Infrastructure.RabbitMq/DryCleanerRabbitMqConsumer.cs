@@ -31,41 +31,52 @@ public class DryCleanerRabbitMqConsumer(
     /// <returns>Задача получения заказов.</returns>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var queueName = options.Value.QueueName;
+        var settings = options.Value;
 
-        await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
-
-        await channel.QueueDeclareAsync(
-            queue: queueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            cancellationToken: stoppingToken);
-
-        await channel.BasicQosAsync(
-            prefetchSize: 0,
-            prefetchCount: 1,
-            global: false,
-            cancellationToken: stoppingToken);
-
-        var consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.ReceivedAsync += (_, args) => ReceiveMessage(channel, args, stoppingToken);
-
-        await channel.BasicConsumeAsync(
-            queue: queueName,
-            autoAck: false,
-            consumer: consumer,
-            cancellationToken: stoppingToken);
-
-        logger.LogInformation("Began listening to queue {queue}.", queueName);
-
-        try
+        while (!stoppingToken.IsCancellationRequested)
         {
-            await Task.Delay(Timeout.Infinite, stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            logger.LogInformation("Stopped listening to queue {queue}.", queueName);
+            try
+            {
+                await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+
+                await channel.QueueDeclareAsync(
+                    queue: settings.QueueName,
+                    durable: true,
+                    exclusive: false,
+                    autoDelete: false,
+                    cancellationToken: stoppingToken);
+
+                await channel.BasicQosAsync(
+                    prefetchSize: 0,
+                    prefetchCount: 1,
+                    global: false,
+                    cancellationToken: stoppingToken);
+
+                var consumer = new AsyncEventingBasicConsumer(channel);
+                consumer.ReceivedAsync += (_, args) => ReceiveMessage(channel, args, stoppingToken);
+
+                await channel.BasicConsumeAsync(
+                    queue: settings.QueueName,
+                    autoAck: false,
+                    consumer: consumer,
+                    cancellationToken: stoppingToken);
+
+                logger.LogInformation("Began listening to queue {queue}.", settings.QueueName);
+
+                await Task.Delay(Timeout.Infinite, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                logger.LogInformation("Stopped listening to queue {queue}.", settings.QueueName);
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not start listening to queue {queue}. Retrying in {delay}s.",
+                    settings.QueueName, settings.RetryDelay);
+
+                await Task.Delay(TimeSpan.FromSeconds(settings.RetryDelay), stoppingToken);
+            }
         }
     }
 
