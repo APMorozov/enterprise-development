@@ -20,7 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\DryCleaner.Application.Contracts\DryCleaner.Application.Contracts.csproj" />
     <ProjectReference Include="..\DryCleaner.Application\DryCleaner.Application.csproj" />
-    <ProjectReference Include="..\DryCleaner.Infrastructure.EFCore\DryCleaner.Infrastructure.EfCore.csproj" />
+    <ProjectReference Include="..\DryCleaner.Infrastructure.EFCore\DryCleaner.Infrastructure.EFCore.csproj" />
+    <ProjectReference Include="..\DryCleaner.Infrastructure.RabbitMq\DryCleaner.Infrastructure.RabbitMq.csproj" />
     <ProjectReference Include="..\DryCleaner.ServiceDefaults\DryCleaner.ServiceDefaults.csproj" />
   </ItemGroup>
 
