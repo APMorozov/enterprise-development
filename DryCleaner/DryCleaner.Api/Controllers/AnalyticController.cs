@@ -50,9 +50,10 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
     /// </summary>
     /// <param name="dateFrom">Начало периода.</param>
     /// <param name="dateTo">Конец периода.</param>
-    /// <returns>Код состояния 200 и список клиентов с количеством заказов; код состояния 500 в случае ошибки сервера.</returns>
+    /// <returns>Код состояния 200 и список клиентов с количеством заказов; код состояния 400 в случае неверно введенной даты; код состояния 500 в случае ошибки сервера.</returns>
     [HttpGet("top-active-clients")]
     [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
     [ProducesResponseType(500)]
@@ -67,6 +68,12 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
             logger.LogInformation("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Result: {result}",
                 nameof(GetTop5MostActiveClients), GetType().Name, dateFrom, dateTo, result);
             return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            logger.LogError("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Ended with an error: {errorText}",
+               nameof(GetTop5MostActiveClients), GetType().Name, dateFrom, dateTo, ex.Message);
+            return StatusCode(400, $"{ex.Message}");
         }
         catch (Exception ex)
         {
@@ -114,6 +121,7 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
     /// <returns>Список самых популярных категорий</returns>
     [HttpGet("categories-most-popularity")]
     [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
     [ProducesResponseType(500)]
@@ -128,6 +136,12 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
             logger.LogInformation("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Result: {result}",
                 nameof(GetTop5MostPopularCategories), GetType().Name, dateFrom, dateTo, result);
             return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            logger.LogError("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Ended with an error: {errorText}",
+               nameof(GetTop5MostPopularCategories), GetType().Name, dateFrom, dateTo, ex.Message);
+            return StatusCode(400, $"{ex.Message}");
         }
         catch (Exception ex)
         {
@@ -146,6 +160,7 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
     /// <returns>Список самых не популярных категорий</returns>
     [HttpGet("categories-least-popularity")]
     [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
     [ProducesResponseType(500)]
@@ -160,6 +175,12 @@ public class AnalyticController(IAnalyticService service, ILogger<AnalyticContro
             logger.LogInformation("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Result: {result}",
                 nameof(GetTop5LeastPopularCategories), GetType().Name, dateFrom, dateTo, result);
             return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            logger.LogError("{method} method of {Pcontroller} was called with parameters: dateFrom={dateFrom}, dateTo={dateTo}. Ended with an error: {errorText}",
+               nameof(GetTop5LeastPopularCategories), GetType().Name, dateFrom, dateTo, ex.Message);
+            return StatusCode(400, $"{ex.Message}");
         }
         catch (Exception ex)
         {
