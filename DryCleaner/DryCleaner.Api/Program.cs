@@ -5,6 +5,8 @@ using DryCleaner.Domain.Entities;
 using DryCleaner.Domain.Interfaces;
 using DryCleaner.Infrastructure.EfCore.Repositories;
 using DryCleaner.Infrastructure.EFCore;
+using DryCleaner.Infrastructure.RabbitMq;
+using DryCleaner.Infrastructure.RabbitMq.Options;
 using DryCleaner.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -18,6 +20,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 
 builder.AddNpgsqlDbContext<DryCleanerDbContext>("Postgres");
+builder.AddRabbitMQClient("drycleaner-rabbitmq");
+
+builder.Services.AddOptions<RabbitMqOptions>()
+    .BindConfiguration("RabbitMq")
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+builder.Services.AddHostedService<DryCleanerRabbitMqConsumer>();
 
 builder.Services.AddTransient<IRepository<ProductCategory, int>, ProductCategoryEfCoreRepository>();
 builder.Services.AddTransient<IRepository<Product, int>, ProductEfCoreRepository>();
