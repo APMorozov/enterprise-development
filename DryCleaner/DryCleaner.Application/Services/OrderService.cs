@@ -3,6 +3,7 @@ using DryCleaner.Application.Contracts.ServiceInterfaces;
 using DryCleaner.Application.Mappers;
 using DryCleaner.Domain.Entities;
 using DryCleaner.Domain.Interfaces;
+using Microsoft.Extensions.Logging;
 
 namespace DryCleaner.Application.Services;
 
@@ -12,10 +13,12 @@ namespace DryCleaner.Application.Services;
 /// <param name="orderRepository">Репозиторий для работы с сущностями заказов.</param>
 /// <param name="clientRepository">Репозиторий для работы с сущностями клиентов.</param>
 /// <param name="productRepository">Репозиторий для работы с сущностями изделий.</param>
+/// <param name="logger">Логгер для записи событий сервиса.</param>
 public class OrderService(
     IRepository<Order, int> orderRepository,
     IRepository<Client, int> clientRepository,
-    IRepository<Product, int> productRepository) : IOrderService
+    IRepository<Product, int> productRepository,
+    ILogger<OrderService> logger) : IOrderService
 {
     /// <summary>
     /// Создает новый заказ на основе предоставленных данных.
@@ -38,6 +41,54 @@ public class OrderService(
         var result = await orderRepository.Create(order);
 
         return OrderMapper.Map(result);
+    }
+
+    /// <summary>
+    /// Сохраняет сгенерированные заказы по одному, пропуская некорректные с записью причины в лог.
+    /// </summary>
+    /// <param name="contracts">Пакет контрактов заказов.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
+    /// <returns>Количество сохраненных заказов.</returns>
+    public async Task<int> ReceiveContractList(IList<OrderCreateUpdateDto> contracts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(contracts);
+
+        var saved = 0;
+
+        foreach (var dto in contracts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                ArgumentNullException.ThrowIfNull(dto);
+
+                if (dto.ClientId <= 0)
+                    throw new ArgumentException("Идентификатор клиента должен быть положительным.");
+
+                if (dto.ProductId <= 0)
+                    throw new ArgumentException("Идентификатор изделия должен быть положительным.");
+
+                if (dto.ProcessingDays <= 0)
+                    throw new ArgumentException("Срок обработки заказа должен быть положительным.");
+
+                if (dto.AcceptedAt.Kind != DateTimeKind.Utc)
+                    throw new ArgumentException("Дата приема заказа должна быть указана в UTC.");
+
+                if (!Enum.IsDefined(dto.Status))
+                    throw new ArgumentException("Указан неизвестный статус заказа.");
+
+                await Create(dto);
+                saved++;
+            }
+            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+            {
+                logger.LogWarning("An order was skipped: ClientId={clientId}, ProductId={productId}. Reason: {reason}",
+                    dto?.ClientId, dto?.ProductId, ex.Message);
+            }
+        }
+
+        return saved;
     }
 
     /// <summary>
