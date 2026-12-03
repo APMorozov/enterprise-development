@@ -2,9 +2,9 @@ name: .NET Build and Test
 
 on:
   push:
-    branches: [ "lab1", "lab2", "lab3" ]
+    branches: [ "lab1", "lab2", "lab3", "lab4" ]
   pull_request:
-    branches: [ "lab1", "lab2", "lab3", "main" ]
+    branches: [ "lab1", "lab2", "lab3", "lab4", "main" ]
 
 
 jobs:
@@ -21,10 +21,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore DryCleaner/DryCleaner.Tests/DryCleaner.Tests.csproj
+        run: dotnet restore DryCleaner/DryCleaner.slnx
 
       - name: Build
-        run: dotnet build DryCleaner/DryCleaner.Tests/DryCleaner.Tests.csproj --no-restore --configuration Release
+        run: dotnet build DryCleaner/DryCleaner.slnx --no-restore --configuration Release
 
       - name: Test
         run: dotnet test DryCleaner/DryCleaner.Tests/DryCleaner.Tests.csproj --no-build --configuration Release
