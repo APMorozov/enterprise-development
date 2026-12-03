@@ -9,6 +9,9 @@ namespace DryCleaner.Domain.Data;
 /// </summary>
 public static class DataSeed
 {
+    /// <summary>
+    /// Набор тестовых данных для пользователей
+    /// </summary>
     public static List<User> Users { get; } =
     [
         new User
