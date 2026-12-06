@@ -1,0 +1,125 @@
+@page "/clients/{Id:int}"
+@attribute [Authorize]
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<PageTitle>Редактирование клиента — DryCleaner</PageTitle>
+
+<h1>Редактирование клиента</h1>
+
+@if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+}
+
+@if (IsLoading)
+{
+    <p>Загрузка...</p>
+}
+else if (Client is not null)
+{
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4">
+            <Card>
+                <CardBody>
+                    <form @onsubmit="SaveClientAsync" @onsubmit:preventDefault>
+                        <Field>
+                            <label class="form-label" for="client-name">ФИО</label>
+                            <TextEdit ElementId="client-name" @bind-Text="Client.Name" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="client-phone">Телефон (необязательно)</label>
+                            <TextEdit ElementId="client-phone" @bind-Text="Client.Phone" Disabled="IsSaving" />
+                        </Field>
+                        <Button Color="Color.Secondary" Clicked="BackToClients" Disabled="IsSaving">Отмена</Button>
+                        <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSaving">
+                            @(IsSaving ? "Сохранение..." : "Сохранить")
+                        </Button>
+                    </form>
+                </CardBody>
+            </Card>
+        </div>
+    </div>
+}
+else
+{
+    <Button Color="Color.Secondary" Clicked="BackToClients">К списку клиентов</Button>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private ClientCreateUpdateDto? Client { get; set; }
+    private string? ErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsSaving { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Client = null;
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            var client = await DryCleanerApi.GetClient(Id);
+            Client = new ClientCreateUpdateDto { Name = client.Name, Phone = client.Phone };
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Клиент не найден.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить клиента.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void BackToClients() => NavManager.NavigateTo("clients");
+
+    private async Task SaveClientAsync()
+    {
+        if (Client is null || IsSaving)
+            return;
+
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(Client.Name))
+        {
+            ErrorMessage = "Введите ФИО клиента.";
+            return;
+        }
+
+        Client.Name = Client.Name.Trim();
+        Client.Phone = string.IsNullOrWhiteSpace(Client.Phone) ? null : Client.Phone.Trim();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.UpdateClient(Id, Client);
+            BackToClients();
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Клиент не найден.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось сохранить клиента.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}
