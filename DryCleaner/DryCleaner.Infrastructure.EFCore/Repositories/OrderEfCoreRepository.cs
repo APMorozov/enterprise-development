@@ -88,9 +88,13 @@ public class OrderEfCoreRepository(DryCleanerDbContext context) : IRepository<Or
             throw new KeyNotFoundException(
                 $"Order with id {entity.Id} not found.");
 
-        context.Set<Order>().Update(entity);
+        existingEntity.Client = entity.Client;
+        existingEntity.Product = entity.Product;
+        existingEntity.AcceptedAt = entity.AcceptedAt;
+        existingEntity.ProcessingDays = entity.ProcessingDays;
+        existingEntity.Status = entity.Status;
         await context.SaveChangesAsync();
 
-        return entity;
+        return existingEntity;
     }
 }
