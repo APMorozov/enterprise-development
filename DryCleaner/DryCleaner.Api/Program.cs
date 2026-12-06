@@ -49,6 +49,13 @@ builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
 builder.Services.AddControllers();
 
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+{
+    policy.WithOrigins("http://localhost:5131", "https://localhost:7190")
+        .AllowAnyMethod()
+        .AllowAnyHeader();
+}));
+
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<BearerSecurityTransformer>();
@@ -89,6 +96,8 @@ if (app.Environment.IsDevelopment())
 app.MapDefaultEndpoints();
 
 app.UseHttpsRedirection();
+
+app.UseCors();
 
 app.UseAuthentication();
 app.UseAuthorization();
