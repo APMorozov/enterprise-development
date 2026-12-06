@@ -1,0 +1,89 @@
+@page "/login"
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject ClientAuthenticationStateProvider AuthenticationState
+@inject NavigationManager NavManager
+
+<PageTitle>Вход — DryCleaner</PageTitle>
+
+<h1>Вход</h1>
+
+<div class="row">
+    <div class="col-12 col-md-6 col-lg-4">
+        <Card>
+            <CardBody>
+                <form @onsubmit="LoginAsync" @onsubmit:preventDefault>
+                    <Field>
+                        <label class="form-label" for="username">Логин</label>
+                        <TextEdit ElementId="username" @bind-Text="Request.Username"
+                                  autocomplete="username" Disabled="IsSubmitting" />
+                    </Field>
+                    <Field>
+                        <label class="form-label" for="password">Пароль</label>
+                        <TextEdit ElementId="password" @bind-Text="Request.Password"
+                                  Role="TextRole.Password" autocomplete="current-password"
+                                  Disabled="IsSubmitting" />
+                    </Field>
+
+                    @if (ErrorMessage is not null)
+                    {
+                        <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+                    }
+
+                    <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSubmitting">
+                        @(IsSubmitting ? "Входим..." : "Войти")
+                    </Button>
+                </form>
+            </CardBody>
+        </Card>
+    </div>
+</div>
+
+@code {
+    private LoginRequest Request { get; set; } = new() { Username = "", Password = "" };
+    private string? ErrorMessage { get; set; }
+    private bool IsSubmitting { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (AuthenticationState.Token is not null)
+            NavManager.NavigateTo("", replace: true);
+    }
+
+    private async Task LoginAsync()
+    {
+        if (IsSubmitting)
+            return;
+
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(Request.Username) || string.IsNullOrWhiteSpace(Request.Password))
+        {
+            ErrorMessage = "Введите логин и пароль.";
+            return;
+        }
+
+        IsSubmitting = true;
+        try
+        {
+            var response = await DryCleanerApi.Login(Request);
+            AuthenticationState.SignIn(Request.Username, response.Token);
+            NavManager.NavigateTo("", replace: true);
+        }
+        catch (ApiException exception) when (exception.StatusCode == 401)
+        {
+            ErrorMessage = "Неверный логин или пароль.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось выполнить вход. Попробуйте позже.";
+        }
+        finally
+        {
+            Request.Password = "";
+            IsSubmitting = false;
+        }
+    }
+}
