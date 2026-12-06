@@ -1,0 +1,136 @@
+@page "/product-categories/{Id:int}"
+@attribute [Authorize]
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<PageTitle>Редактирование категории — DryCleaner</PageTitle>
+
+<h1>Редактирование категории</h1>
+
+@if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+}
+
+@if (IsLoading)
+{
+    <p>Загрузка...</p>
+}
+else if (ProductCategory is not null)
+{
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4">
+            <Card>
+                <CardBody>
+                    <form @onsubmit="SaveProductCategoryAsync" @onsubmit:preventDefault>
+                        <Field>
+                            <label class="form-label" for="category-name">Название</label>
+                            <TextEdit ElementId="category-name" @bind-Text="ProductCategory.Name" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="category-cleaning-type">Тип чистки (необязательно)</label>
+                            <TextEdit ElementId="category-cleaning-type" @bind-Text="ProductCategory.RecommendedCleaningType" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="category-price">Цена чистки</label>
+                            <NumericEdit TValue="decimal" ElementId="category-price"
+                                         @bind-Value="ProductCategory.CleaningPrice" Min="0" Step="0.01m" Disabled="IsSaving" />
+                        </Field>
+                        <Button Color="Color.Secondary" Clicked="BackToProductCategories" Disabled="IsSaving">Отмена</Button>
+                        <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSaving">
+                            @(IsSaving ? "Сохранение..." : "Сохранить")
+                        </Button>
+                    </form>
+                </CardBody>
+            </Card>
+        </div>
+    </div>
+}
+else
+{
+    <Button Color="Color.Secondary" Clicked="BackToProductCategories">К списку категорий</Button>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private ProductCategoryCreateUpdateDto? ProductCategory { get; set; }
+    private string? ErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsSaving { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ProductCategory = null;
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            var category = await DryCleanerApi.GetProductCategory(Id);
+            ProductCategory = new ProductCategoryCreateUpdateDto { Name = category.Name, RecommendedCleaningType = category.RecommendedCleaningType, CleaningPrice = category.CleaningPrice };
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Категория не найдена.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить категорию.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void BackToProductCategories() => NavManager.NavigateTo("product-categories");
+
+    private async Task SaveProductCategoryAsync()
+    {
+        if (ProductCategory is null || IsSaving)
+            return;
+
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(ProductCategory.Name))
+        {
+            ErrorMessage = "Введите название категории.";
+            return;
+        }
+
+        if (ProductCategory.CleaningPrice < 0)
+        {
+            ErrorMessage = "Цена не может быть отрицательной.";
+            return;
+        }
+
+        ProductCategory.Name = ProductCategory.Name.Trim();
+        ProductCategory.RecommendedCleaningType = string.IsNullOrWhiteSpace(ProductCategory.RecommendedCleaningType) ? null : ProductCategory.RecommendedCleaningType.Trim();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.UpdateProductCategory(Id, ProductCategory);
+            BackToProductCategories();
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Категория не найдена.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось сохранить категорию.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

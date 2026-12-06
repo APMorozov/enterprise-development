@@ -1,0 +1,101 @@
+@inject DryCleanerApiWrapper DryCleanerApi
+
+<Modal @ref="ProductCategoryModal">
+    <ModalContent Centered>
+        <form @onsubmit="CreateProductCategoryAsync" @onsubmit:preventDefault>
+            <ModalHeader>
+                <ModalTitle>Новая категория</ModalTitle>
+                <CloseButton Clicked="CloseProductCategoryModalAsync" />
+            </ModalHeader>
+            <ModalBody>
+                <Field>
+                    <label class="form-label" for="new-category-name">Название</label>
+                    <TextEdit ElementId="new-category-name" @bind-Text="NewProductCategory.Name" Disabled="IsSaving" />
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-category-cleaning-type">Тип чистки (необязательно)</label>
+                    <TextEdit ElementId="new-category-cleaning-type" @bind-Text="NewProductCategory.RecommendedCleaningType" Disabled="IsSaving" />
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-category-price">Цена чистки</label>
+                    <NumericEdit TValue="decimal" ElementId="new-category-price"
+                                 @bind-Value="NewProductCategory.CleaningPrice" Min="0" Step="0.01m" Disabled="IsSaving" />
+                </Field>
+                @if (ErrorMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+                }
+            </ModalBody>
+            <ModalFooter>
+                <Button Color="Color.Secondary" Clicked="CloseProductCategoryModalAsync" Disabled="IsSaving">Отмена</Button>
+                <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSaving">
+                    @(IsSaving ? "Сохранение..." : "Создать")
+                </Button>
+            </ModalFooter>
+        </form>
+    </ModalContent>
+</Modal>
+
+@code {
+    [Parameter]
+    public EventCallback OnProductCategoryAdded { get; set; }
+
+    private Modal ProductCategoryModal { get; set; } = new();
+    private ProductCategoryCreateUpdateDto NewProductCategory { get; set; } = new() { Name = "" };
+    private string? ErrorMessage { get; set; }
+    private bool IsSaving { get; set; }
+
+    public async Task Show()
+    {
+        NewProductCategory = new ProductCategoryCreateUpdateDto { Name = "" };
+        ErrorMessage = null;
+        await ProductCategoryModal.Show();
+    }
+
+    private async Task CloseProductCategoryModalAsync()
+    {
+        if (!IsSaving)
+            await ProductCategoryModal.Hide();
+    }
+
+    private async Task CreateProductCategoryAsync()
+    {
+        if (IsSaving)
+            return;
+
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(NewProductCategory.Name))
+        {
+            ErrorMessage = "Введите название категории.";
+            return;
+        }
+
+        if (NewProductCategory.CleaningPrice < 0)
+        {
+            ErrorMessage = "Цена не может быть отрицательной.";
+            return;
+        }
+
+        NewProductCategory.Name = NewProductCategory.Name.Trim();
+        NewProductCategory.RecommendedCleaningType = string.IsNullOrWhiteSpace(NewProductCategory.RecommendedCleaningType) ? null : NewProductCategory.RecommendedCleaningType.Trim();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.CreateProductCategory(NewProductCategory);
+            await ProductCategoryModal.Hide();
+            await OnProductCategoryAdded.InvokeAsync();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось создать категорию.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}
