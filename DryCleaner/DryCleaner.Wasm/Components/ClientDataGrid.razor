@@ -1,0 +1,145 @@
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<Card>
+    <CardHeader>
+        <Button Color="Color.Primary" Clicked="OpenCreateModal" Disabled="IsLoading">Создать</Button>
+    </CardHeader>
+    <CardBody>
+        @if (ErrorMessage is not null)
+        {
+            <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+        }
+
+        @if (IsLoading)
+        {
+            <p>Загрузка...</p>
+        }
+        else if (ErrorMessage is null)
+        {
+            <DataGrid TItem="ClientDto" Data="Clients" Responsive Striped ShowPager Sortable="false">
+                <DataGridColumns>
+                    <DataGridColumn TItem="ClientDto" Field="@nameof(ClientDto.Id)" Caption="ID" />
+                    <DataGridColumn TItem="ClientDto" Field="@nameof(ClientDto.Name)" Caption="ФИО" />
+                    <DataGridColumn TItem="ClientDto" Field="@nameof(ClientDto.Phone)" Caption="Телефон" />
+                    <DataGridColumn TItem="ClientDto" Caption="Действия">
+                        <DisplayTemplate>
+                            <Dropdown>
+                                <DropdownToggle Color="Color.Primary">Действия</DropdownToggle>
+                                <DropdownMenu>
+                                    <DropdownItem Clicked="() => OpenEditPage(context)">Редактировать</DropdownItem>
+                                    <DropdownItem Clicked="() => OpenDeleteModal(context)">Удалить</DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        </DisplayTemplate>
+                    </DataGridColumn>
+                </DataGridColumns>
+                <EmptyTemplate>Клиентов пока нет.</EmptyTemplate>
+            </DataGrid>
+        }
+    </CardBody>
+</Card>
+
+<ClientCreateModal @ref="ClientCreateModal" OnClientAdded="RefreshClientCollection" />
+
+<Modal @ref="DeleteModal">
+    <ModalContent Centered>
+        <ModalHeader>
+            <ModalTitle>Удаление клиента</ModalTitle>
+            <CloseButton Clicked="CloseDeleteModal" />
+        </ModalHeader>
+        <ModalBody>
+            <p>Удалить клиента «@ClientToDelete?.Name»?</p>
+            <p>Все заказы этого клиента также будут удалены.</p>
+            @if (DeleteErrorMessage is not null)
+            {
+                <div class="alert alert-danger" role="alert">@DeleteErrorMessage</div>
+            }
+        </ModalBody>
+        <ModalFooter>
+            <Button Color="Color.Secondary" Clicked="CloseDeleteModal" Disabled="IsDeleting">Отмена</Button>
+            <Button Color="Color.Danger" Clicked="DeleteClientAsync" Disabled="IsDeleting">
+                @(IsDeleting ? "Удаление..." : "Удалить")
+            </Button>
+        </ModalFooter>
+    </ModalContent>
+</Modal>
+
+@code {
+    private IList<ClientDto> Clients { get; set; } = [];
+    private ClientCreateModal ClientCreateModal { get; set; } = new();
+    private Modal DeleteModal { get; set; } = new();
+    private ClientDto? ClientToDelete { get; set; }
+    private string? ErrorMessage { get; set; }
+    private string? DeleteErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsDeleting { get; set; }
+
+    protected override Task OnInitializedAsync() => RefreshClientCollection();
+
+    private Task OpenCreateModal() => ClientCreateModal.Show();
+
+    private void OpenEditPage(ClientDto client) => NavManager.NavigateTo($"clients/{client.Id}");
+
+    private async Task RefreshClientCollection()
+    {
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            Clients = await DryCleanerApi.GetAllClients();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить список клиентов.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task OpenDeleteModal(ClientDto client)
+    {
+        ClientToDelete = client;
+        DeleteErrorMessage = null;
+        await DeleteModal.Show();
+    }
+
+    private async Task CloseDeleteModal()
+    {
+        if (!IsDeleting)
+            await DeleteModal.Hide();
+    }
+
+    private async Task DeleteClientAsync()
+    {
+        if (ClientToDelete is null || IsDeleting)
+            return;
+
+        DeleteErrorMessage = null;
+        IsDeleting = true;
+        try
+        {
+            await DryCleanerApi.DeleteClient(ClientToDelete.Id);
+            await DeleteModal.Hide();
+            await RefreshClientCollection();
+        }
+        catch (ApiException)
+        {
+            DeleteErrorMessage = "Не удалось удалить клиента.";
+        }
+        catch (HttpRequestException)
+        {
+            DeleteErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsDeleting = false;
+        }
+    }
+}
