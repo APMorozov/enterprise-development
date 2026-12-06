@@ -1,4 +1,4 @@
-﻿using DryCleaner.Domain.Entities;
+using DryCleaner.Domain.Entities;
 using DryCleaner.Domain.Interfaces;
 using DryCleaner.Infrastructure.EFCore;
 using Microsoft.EntityFrameworkCore;
@@ -77,9 +77,10 @@ public class ClientEfCoreRepository(DryCleanerDbContext context) : IRepository<C
             throw new KeyNotFoundException(
                 $"Client with id {entity.Id} not found.");
 
-        context.Set<Client>().Update(entity);
+        existingEntity.Name = entity.Name;
+        existingEntity.Phone = entity.Phone;
         await context.SaveChangesAsync();
 
-        return entity;
+        return existingEntity;
     }
 }
