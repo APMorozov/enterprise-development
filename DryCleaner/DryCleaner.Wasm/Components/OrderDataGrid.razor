@@ -1,0 +1,155 @@
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<Card>
+    <CardHeader>
+        <Button Color="Color.Primary" Clicked="OpenCreateModal" Disabled="IsLoading">Создать</Button>
+    </CardHeader>
+    <CardBody>
+        @if (ErrorMessage is not null)
+        {
+            <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+        }
+
+        @if (IsLoading)
+        {
+            <p>Загрузка...</p>
+        }
+        else if (ErrorMessage is null)
+        {
+            <DataGrid TItem="OrderDto" Data="Orders" Responsive Striped ShowPager Sortable="false">
+                <DataGridColumns>
+                    <DataGridColumn TItem="OrderDto" Field="@nameof(OrderDto.Id)" Caption="ID" />
+                    <DataGridColumn TItem="OrderDto" Caption="Клиент">
+                        <DisplayTemplate>@context.Client.Name</DisplayTemplate>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="OrderDto" Caption="Изделие">
+                        <DisplayTemplate>@context.Product.Name</DisplayTemplate>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="OrderDto" Caption="Дата приёма">
+                        <DisplayTemplate>@context.AcceptedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</DisplayTemplate>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="OrderDto" Field="@nameof(OrderDto.ProcessingDays)" Caption="Срок, дней" />
+                    <DataGridColumn TItem="OrderDto" Caption="Статус">
+                        <DisplayTemplate>@OrderStatuses.GetName(context.Status)</DisplayTemplate>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="OrderDto" Caption="Действия">
+                        <DisplayTemplate>
+                            <Dropdown>
+                                <DropdownToggle Color="Color.Primary">Действия</DropdownToggle>
+                                <DropdownMenu>
+                                    <DropdownItem Clicked="() => OpenEditPage(context)">Редактировать</DropdownItem>
+                                    <DropdownItem Clicked="() => OpenDeleteModal(context)">Удалить</DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        </DisplayTemplate>
+                    </DataGridColumn>
+                </DataGridColumns>
+                <EmptyTemplate>Заказов пока нет.</EmptyTemplate>
+            </DataGrid>
+        }
+    </CardBody>
+</Card>
+
+<OrderCreateModal @ref="OrderCreateModal" OnOrderAdded="RefreshOrderCollection" />
+
+<Modal @ref="DeleteModal">
+    <ModalContent Centered>
+        <ModalHeader>
+            <ModalTitle>Удаление заказа</ModalTitle>
+            <CloseButton Clicked="CloseDeleteModal" />
+        </ModalHeader>
+        <ModalBody>
+            <p>Удалить заказ №@(OrderToDelete?.Id)?</p>
+            @if (DeleteErrorMessage is not null)
+            {
+                <div class="alert alert-danger" role="alert">@DeleteErrorMessage</div>
+            }
+        </ModalBody>
+        <ModalFooter>
+            <Button Color="Color.Secondary" Clicked="CloseDeleteModal" Disabled="IsDeleting">Отмена</Button>
+            <Button Color="Color.Danger" Clicked="DeleteOrderAsync" Disabled="IsDeleting">
+                @(IsDeleting ? "Удаление..." : "Удалить")
+            </Button>
+        </ModalFooter>
+    </ModalContent>
+</Modal>
+
+@code {
+    private IList<OrderDto> Orders { get; set; } = [];
+    private OrderCreateModal OrderCreateModal { get; set; } = new();
+    private Modal DeleteModal { get; set; } = new();
+    private OrderDto? OrderToDelete { get; set; }
+    private string? ErrorMessage { get; set; }
+    private string? DeleteErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsDeleting { get; set; }
+
+    protected override Task OnInitializedAsync() => RefreshOrderCollection();
+
+    private Task OpenCreateModal() => OrderCreateModal.Show();
+
+    private void OpenEditPage(OrderDto order) => NavManager.NavigateTo($"orders/{order.Id}");
+
+    private async Task RefreshOrderCollection()
+    {
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            Orders = (await DryCleanerApi.GetAllOrders()).OrderByDescending(order => order.Id).ToList();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить список заказов.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task OpenDeleteModal(OrderDto order)
+    {
+        OrderToDelete = order;
+        DeleteErrorMessage = null;
+        await DeleteModal.Show();
+    }
+
+    private async Task CloseDeleteModal()
+    {
+        if (!IsDeleting)
+            await DeleteModal.Hide();
+    }
+
+    private async Task DeleteOrderAsync()
+    {
+        if (OrderToDelete is null || IsDeleting)
+            return;
+
+        DeleteErrorMessage = null;
+        IsDeleting = true;
+        try
+        {
+            await DryCleanerApi.DeleteOrder(OrderToDelete.Id);
+            await DeleteModal.Hide();
+            await RefreshOrderCollection();
+        }
+        catch (ApiException)
+        {
+            DeleteErrorMessage = "Не удалось удалить заказ.";
+        }
+        catch (HttpRequestException)
+        {
+            DeleteErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsDeleting = false;
+        }
+    }
+}

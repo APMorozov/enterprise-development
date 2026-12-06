@@ -1,0 +1,186 @@
+@page "/orders/{Id:int}"
+@attribute [Authorize]
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<PageTitle>Редактирование заказа — DryCleaner</PageTitle>
+
+<h1>Редактирование заказа</h1>
+
+@if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+}
+
+@if (IsLoading)
+{
+    <p>Загрузка...</p>
+}
+else if (Order is not null)
+{
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4">
+            <Card>
+                <CardBody>
+                    <form @onsubmit="SaveOrderAsync" @onsubmit:preventDefault>
+                        <Field>
+                            <label class="form-label" for="order-client">Клиент</label>
+                            <Select TValue="int" ElementId="order-client" @bind-SelectedValue="Order.ClientId" Disabled="IsSaving">
+                                <SelectItem TValue="int" Value="0">Выберите клиента</SelectItem>
+                                @foreach (var client in Clients)
+                                {
+                                    <SelectItem TValue="int" Value="client.Id">@client.Name</SelectItem>
+                                }
+                            </Select>
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="order-product">Изделие</label>
+                            <Select TValue="int" ElementId="order-product" @bind-SelectedValue="Order.ProductId" Disabled="IsSaving">
+                                <SelectItem TValue="int" Value="0">Выберите изделие</SelectItem>
+                                @foreach (var product in Products)
+                                {
+                                    <SelectItem TValue="int" Value="product.Id">@product.Name</SelectItem>
+                                }
+                            </Select>
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="order-accepted-at">Дата и время приёма</label>
+                            <InputDate TValue="DateTime?" Type="InputDateType.DateTimeLocal" id="order-accepted-at"
+                                       @bind-Value="AcceptedAt" class="form-control" step="1" disabled="@IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="order-processing-days">Срок обработки, дней</label>
+                            <NumericEdit TValue="int" ElementId="order-processing-days"
+                                         @bind-Value="Order.ProcessingDays" Min="1" Step="1" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="order-status">Статус</label>
+                            <Select TValue="int" ElementId="order-status" @bind-SelectedValue="Order.Status" Disabled="IsSaving">
+                                @foreach (var status in OrderStatuses.All)
+                                {
+                                    <SelectItem TValue="int" Value="status.Key">@status.Value</SelectItem>
+                                }
+                            </Select>
+                        </Field>
+                        <Button Color="Color.Secondary" Clicked="BackToOrders" Disabled="IsSaving">Отмена</Button>
+                        <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSaving">
+                            @(IsSaving ? "Сохранение..." : "Сохранить")
+                        </Button>
+                    </form>
+                </CardBody>
+            </Card>
+        </div>
+    </div>
+}
+else
+{
+    <Button Color="Color.Secondary" Clicked="BackToOrders">К списку заказов</Button>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private OrderCreateUpdateDto? Order { get; set; }
+    private DateTime? AcceptedAt { get; set; }
+    private IList<ClientDto> Clients { get; set; } = [];
+    private IList<ProductDto> Products { get; set; } = [];
+    private string? ErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsSaving { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Order = null;
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            var order = await DryCleanerApi.GetOrder(Id);
+            Clients = await DryCleanerApi.GetAllClients();
+            Products = await DryCleanerApi.GetAllProducts();
+            AcceptedAt = order.AcceptedAt.ToLocalTime();
+            Order = new OrderCreateUpdateDto
+            {
+                ClientId = order.Client.Id,
+                ProductId = order.Product.Id,
+                ProcessingDays = order.ProcessingDays,
+                Status = order.Status
+            };
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Заказ не найден.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить заказ, клиентов и изделия.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void BackToOrders() => NavManager.NavigateTo("orders");
+
+    private async Task SaveOrderAsync()
+    {
+        if (Order is null || IsSaving)
+            return;
+
+        ErrorMessage = null;
+        if (!Clients.Any(client => client.Id == Order.ClientId)
+            || !Products.Any(product => product.Id == Order.ProductId))
+        {
+            ErrorMessage = "Выберите клиента и изделие.";
+            return;
+        }
+
+        if (AcceptedAt is null || AcceptedAt.Value == default)
+        {
+            ErrorMessage = "Укажите дату и время приёма.";
+            return;
+        }
+
+        if (Order.ProcessingDays <= 0)
+        {
+            ErrorMessage = "Срок обработки должен быть больше нуля.";
+            return;
+        }
+
+        if (!OrderStatuses.All.ContainsKey(Order.Status))
+        {
+            ErrorMessage = "Выберите статус заказа.";
+            return;
+        }
+
+        Order.AcceptedAt = AcceptedAt.Value.ToUniversalTime();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.UpdateOrder(Id, Order);
+            BackToOrders();
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Заказ, клиент или изделие не найдены.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось сохранить заказ.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

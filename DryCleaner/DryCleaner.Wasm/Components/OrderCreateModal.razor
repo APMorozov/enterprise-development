@@ -1,0 +1,182 @@
+@inject DryCleanerApiWrapper DryCleanerApi
+
+<Modal @ref="OrderModal">
+    <ModalContent Centered>
+        <form @onsubmit="CreateOrderAsync" @onsubmit:preventDefault>
+            <ModalHeader>
+                <ModalTitle>Новый заказ</ModalTitle>
+                <CloseButton Clicked="CloseOrderModalAsync" />
+            </ModalHeader>
+            <ModalBody>
+                <Field>
+                    <label class="form-label" for="new-order-client">Клиент</label>
+                    <Select TValue="int" ElementId="new-order-client" @bind-SelectedValue="NewOrder.ClientId"
+                            Disabled="@(IsSaving || IsLoadingLists)">
+                        <SelectItem TValue="int" Value="0">Выберите клиента</SelectItem>
+                        @foreach (var client in Clients)
+                        {
+                            <SelectItem TValue="int" Value="client.Id">@client.Name</SelectItem>
+                        }
+                    </Select>
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-order-product">Изделие</label>
+                    <Select TValue="int" ElementId="new-order-product" @bind-SelectedValue="NewOrder.ProductId"
+                            Disabled="@(IsSaving || IsLoadingLists)">
+                        <SelectItem TValue="int" Value="0">Выберите изделие</SelectItem>
+                        @foreach (var product in Products)
+                        {
+                            <SelectItem TValue="int" Value="product.Id">@product.Name</SelectItem>
+                        }
+                    </Select>
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-order-accepted-at">Дата и время приёма</label>
+                    <InputDate TValue="DateTime?" Type="InputDateType.DateTimeLocal" id="new-order-accepted-at"
+                               @bind-Value="AcceptedAt" class="form-control" step="1" disabled="@IsSaving" />
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-order-processing-days">Срок обработки, дней</label>
+                    <NumericEdit TValue="int" ElementId="new-order-processing-days"
+                                 @bind-Value="NewOrder.ProcessingDays" Min="1" Step="1" Disabled="IsSaving" />
+                </Field>
+                <Field>
+                    <label class="form-label" for="new-order-status">Статус</label>
+                    <Select TValue="int" ElementId="new-order-status" @bind-SelectedValue="NewOrder.Status" Disabled="IsSaving">
+                        @foreach (var status in OrderStatuses.All)
+                        {
+                            <SelectItem TValue="int" Value="status.Key">@status.Value</SelectItem>
+                        }
+                    </Select>
+                </Field>
+
+                @if (IsLoadingLists)
+                {
+                    <p>Загрузка клиентов и изделий...</p>
+                }
+                else if ((Clients.Count == 0 || Products.Count == 0) && ErrorMessage is null)
+                {
+                    <p>Для создания заказа сначала добавьте клиента и изделие.</p>
+                }
+
+                @if (ErrorMessage is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+                }
+            </ModalBody>
+            <ModalFooter>
+                <Button Color="Color.Secondary" Clicked="CloseOrderModalAsync" Disabled="IsSaving">Отмена</Button>
+                <Button Color="Color.Primary" Type="ButtonType.Submit"
+                        Disabled="@(IsSaving || IsLoadingLists || Clients.Count == 0 || Products.Count == 0)">
+                    @(IsSaving ? "Сохранение..." : "Создать")
+                </Button>
+            </ModalFooter>
+        </form>
+    </ModalContent>
+</Modal>
+
+@code {
+    [Parameter]
+    public EventCallback OnOrderAdded { get; set; }
+
+    private Modal OrderModal { get; set; } = new();
+    private OrderCreateUpdateDto NewOrder { get; set; } = new() { ProcessingDays = 1 };
+    private DateTime? AcceptedAt { get; set; } = DateTime.Now;
+    private IList<ClientDto> Clients { get; set; } = [];
+    private IList<ProductDto> Products { get; set; } = [];
+    private string? ErrorMessage { get; set; }
+    private bool IsSaving { get; set; }
+    private bool IsLoadingLists { get; set; }
+
+    public async Task Show()
+    {
+        NewOrder = new OrderCreateUpdateDto { ProcessingDays = 1 };
+        AcceptedAt = DateTime.Now;
+        Clients = [];
+        Products = [];
+        ErrorMessage = null;
+        IsLoadingLists = true;
+        await OrderModal.Show();
+        try
+        {
+            Clients = await DryCleanerApi.GetAllClients();
+            Products = await DryCleanerApi.GetAllProducts();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить клиентов и изделия.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoadingLists = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CloseOrderModalAsync()
+    {
+        if (!IsSaving)
+            await OrderModal.Hide();
+    }
+
+    private async Task CreateOrderAsync()
+    {
+        if (IsSaving || IsLoadingLists)
+            return;
+
+        ErrorMessage = null;
+        if (!Clients.Any(client => client.Id == NewOrder.ClientId)
+            || !Products.Any(product => product.Id == NewOrder.ProductId))
+        {
+            ErrorMessage = "Выберите клиента и изделие.";
+            return;
+        }
+
+        if (AcceptedAt is null || AcceptedAt.Value == default)
+        {
+            ErrorMessage = "Укажите дату и время приёма.";
+            return;
+        }
+
+        if (NewOrder.ProcessingDays <= 0)
+        {
+            ErrorMessage = "Срок обработки должен быть больше нуля.";
+            return;
+        }
+
+        if (!OrderStatuses.All.ContainsKey(NewOrder.Status))
+        {
+            ErrorMessage = "Выберите статус заказа.";
+            return;
+        }
+
+        NewOrder.AcceptedAt = AcceptedAt.Value.ToUniversalTime();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.CreateOrder(NewOrder);
+            await OrderModal.Hide();
+            await OnOrderAdded.InvokeAsync();
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Клиент или изделие не найдены. Откройте форму заново.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось создать заказ.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}
