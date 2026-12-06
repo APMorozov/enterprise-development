@@ -1,4 +1,4 @@
-﻿using DryCleaner.Application.Contracts.ServiceInterfaces;
+using DryCleaner.Application.Contracts.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -121,9 +121,10 @@ public abstract class CrudControllerBase<TDto, TCreateUpdateDto, TKey>(
     /// <param name="id">Идентификатор обновляемой сущности.</param>
     /// <returns>Результат действия с обновлённым объектом или код ошибки.</returns>
     [HttpPut("{id}")]
-    [ProducesResponseType(201)]
+    [ProducesResponseType(200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
+    [ProducesResponseType(404)]
     [ProducesResponseType(500)]
     public async Task<ActionResult<TDto>> Update(TCreateUpdateDto dto, TKey id)
     {
