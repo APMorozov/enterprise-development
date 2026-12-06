@@ -1,19 +1,43 @@
+@inject ClientAuthenticationStateProvider AuthenticationState
+@inject NavigationManager NavManager
+
 <nav aria-label="Главное меню" class="mt-3">
     <ul class="nav nav-pills gap-2">
-        <li class="nav-item">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Главная</NavLink>
-        </li>
-        <li class="nav-item">
-            <NavLink class="nav-link" href="clients">Клиенты</NavLink>
-        </li>
-        <li class="nav-item">
-            <NavLink class="nav-link" href="product-categories">Категории изделий</NavLink>
-        </li>
-        <li class="nav-item">
-            <NavLink class="nav-link" href="products">Изделия</NavLink>
-        </li>
-        <li class="nav-item">
-            <NavLink class="nav-link" href="orders">Заказы</NavLink>
-        </li>
+        <AuthorizeView>
+            <Authorized Context="authState">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Главная</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="clients">Клиенты</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="product-categories">Категории изделий</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="products">Изделия</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="orders">Заказы</NavLink>
+                </li>
+                <li class="nav-item ms-auto d-flex align-items-center gap-2">
+                    <span>@authState.User.Identity?.Name</span>
+                    <Button Color="Color.Secondary" Outline Clicked="SignOut">Выйти</Button>
+                </li>
+            </Authorized>
+            <NotAuthorized>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="login">Войти</NavLink>
+                </li>
+            </NotAuthorized>
+        </AuthorizeView>
     </ul>
 </nav>
+
+@code {
+    private void SignOut()
+    {
+        AuthenticationState.SignOut();
+        NavManager.NavigateTo("login", replace: true);
+    }
+}
