@@ -17,7 +17,7 @@ var batchSize = builder.AddParameter("GeneratorBatchSize");
 var payloadLimit = builder.AddParameter("GeneratorPayloadLimit");
 var waitTime = builder.AddParameter("GeneratorWaitTime");
 
-var api = builder.AddProject<Projects.DryCleaner_Api>("DryCleanerApi")
+var api = builder.AddProject<Projects.DryCleaner_Api>("DryCleanerApi", launchProfileName: "https")
     .WithReference(dryCleanerDb, "Postgres")
     .WithReference(rabbitMq)
     .WithEnvironment("RabbitMq__QueueName", queueName)
@@ -34,7 +34,17 @@ builder.AddProject<Projects.DryCleaner_Generator_RabbitMq_Host>("DryCleanerGener
     .WaitFor(rabbitMq)
     .WaitFor(api);
 
-builder.AddProject<Projects.DryCleaner_Wasm>("DryCleanerClient")
+builder.AddProject<Projects.DryCleaner_Wasm>("DryCleanerClient", launchProfileName: "https")
+    .WithEndpoint("http", endpoint =>
+    {
+        endpoint.IsProxied = false;
+        endpoint.TargetPort = endpoint.Port;
+    })
+    .WithEndpoint("https", endpoint =>
+    {
+        endpoint.IsProxied = false;
+        endpoint.TargetPort = endpoint.Port;
+    })
     .WithReference(api)
     .WaitFor(api);
 
