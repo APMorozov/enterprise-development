@@ -59,6 +59,13 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<BearerSecurityTransformer>();
+    options.AddSchemaTransformer((schema, context, cancellationToken) =>
+    {
+        if (context.JsonTypeInfo.Type == typeof(decimal))
+            schema.Format = "decimal";
+
+        return Task.CompletedTask;
+    });
 });
 
 builder.Services
