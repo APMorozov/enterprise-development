@@ -1,0 +1,149 @@
+@page "/products/{Id:int}"
+@attribute [Authorize]
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<PageTitle>Редактирование изделия — DryCleaner</PageTitle>
+
+<h1>Редактирование изделия</h1>
+
+@if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+}
+
+@if (IsLoading)
+{
+    <p>Загрузка...</p>
+}
+else if (Product is not null)
+{
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4">
+            <Card>
+                <CardBody>
+                    <form @onsubmit="SaveProductAsync" @onsubmit:preventDefault>
+                        <Field>
+                            <label class="form-label" for="product-name">Название</label>
+                            <TextEdit ElementId="product-name" @bind-Text="Product.Name" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="product-material">Материал</label>
+                            <TextEdit ElementId="product-material" @bind-Text="Product.Material" Disabled="IsSaving" />
+                        </Field>
+                        <Field>
+                            <label class="form-label" for="product-category">Категория</label>
+                            <Select TValue="int" ElementId="product-category" @bind-SelectedValue="Product.ProductCategoryId"
+                                    Disabled="IsSaving">
+                                <SelectItem TValue="int" Value="0">Выберите категорию</SelectItem>
+                                @foreach (var category in Categories)
+                                {
+                                    <SelectItem TValue="int" Value="category.Id">@category.Name</SelectItem>
+                                }
+                            </Select>
+                        </Field>
+                        <Button Color="Color.Secondary" Clicked="BackToProducts" Disabled="IsSaving">Отмена</Button>
+                        <Button Color="Color.Primary" Type="ButtonType.Submit" Disabled="IsSaving">
+                            @(IsSaving ? "Сохранение..." : "Сохранить")
+                        </Button>
+                    </form>
+                </CardBody>
+            </Card>
+        </div>
+    </div>
+}
+else
+{
+    <Button Color="Color.Secondary" Clicked="BackToProducts">К списку изделий</Button>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private ProductCreateUpdateDto? Product { get; set; }
+    private IList<ProductCategoryDto> Categories { get; set; } = [];
+    private string? ErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsSaving { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Product = null;
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            var product = await DryCleanerApi.GetProduct(Id);
+            Categories = await DryCleanerApi.GetAllProductCategories();
+            Product = new ProductCreateUpdateDto
+            {
+                Name = product.Name,
+                Material = product.Material,
+                ProductCategoryId = product.Category.Id
+            };
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Изделие не найдено.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить изделие и категории.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void BackToProducts() => NavManager.NavigateTo("products");
+
+    private async Task SaveProductAsync()
+    {
+        if (Product is null || IsSaving)
+            return;
+
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(Product.Name) || string.IsNullOrWhiteSpace(Product.Material))
+        {
+            ErrorMessage = "Введите название и материал изделия.";
+            return;
+        }
+
+        if (!Categories.Any(category => category.Id == Product.ProductCategoryId))
+        {
+            ErrorMessage = "Выберите категорию изделия.";
+            return;
+        }
+
+        Product.Name = Product.Name.Trim();
+        Product.Material = Product.Material.Trim();
+        IsSaving = true;
+        try
+        {
+            await DryCleanerApi.UpdateProduct(Id, Product);
+            BackToProducts();
+        }
+        catch (ApiException exception) when (exception.StatusCode == 404)
+        {
+            ErrorMessage = "Изделие или выбранная категория не найдены.";
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось сохранить изделие.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

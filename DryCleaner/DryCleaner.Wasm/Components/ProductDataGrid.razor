@@ -1,0 +1,148 @@
+@inject DryCleanerApiWrapper DryCleanerApi
+@inject NavigationManager NavManager
+
+<Card>
+    <CardHeader>
+        <Button Color="Color.Primary" Clicked="OpenCreateModal" Disabled="IsLoading">Создать</Button>
+    </CardHeader>
+    <CardBody>
+        @if (ErrorMessage is not null)
+        {
+            <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+        }
+
+        @if (IsLoading)
+        {
+            <p>Загрузка...</p>
+        }
+        else if (ErrorMessage is null)
+        {
+            <DataGrid TItem="ProductDto" Data="Products" Responsive Striped ShowPager Sortable="false">
+                <DataGridColumns>
+                    <DataGridColumn TItem="ProductDto" Field="@nameof(ProductDto.Id)" Caption="ID" />
+                    <DataGridColumn TItem="ProductDto" Field="@nameof(ProductDto.Name)" Caption="Название" />
+                    <DataGridColumn TItem="ProductDto" Field="@nameof(ProductDto.Material)" Caption="Материал" />
+                    <DataGridColumn TItem="ProductDto" Caption="Категория">
+                        <DisplayTemplate>@context.Category.Name</DisplayTemplate>
+                    </DataGridColumn>
+                    <DataGridColumn TItem="ProductDto" Caption="Действия">
+                        <DisplayTemplate>
+                            <Dropdown>
+                                <DropdownToggle Color="Color.Primary">Действия</DropdownToggle>
+                                <DropdownMenu>
+                                    <DropdownItem Clicked="() => OpenEditPage(context)">Редактировать</DropdownItem>
+                                    <DropdownItem Clicked="() => OpenDeleteModal(context)">Удалить</DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        </DisplayTemplate>
+                    </DataGridColumn>
+                </DataGridColumns>
+                <EmptyTemplate>Изделий пока нет.</EmptyTemplate>
+            </DataGrid>
+        }
+    </CardBody>
+</Card>
+
+<ProductCreateModal @ref="ProductCreateModal" OnProductAdded="RefreshProductCollection" />
+
+<Modal @ref="DeleteModal">
+    <ModalContent Centered>
+        <ModalHeader>
+            <ModalTitle>Удаление изделия</ModalTitle>
+            <CloseButton Clicked="CloseDeleteModal" />
+        </ModalHeader>
+        <ModalBody>
+            <p>Удалить изделие «@ProductToDelete?.Name»?</p>
+            <p>Все заказы с этим изделием также будут удалены.</p>
+            @if (DeleteErrorMessage is not null)
+            {
+                <div class="alert alert-danger" role="alert">@DeleteErrorMessage</div>
+            }
+        </ModalBody>
+        <ModalFooter>
+            <Button Color="Color.Secondary" Clicked="CloseDeleteModal" Disabled="IsDeleting">Отмена</Button>
+            <Button Color="Color.Danger" Clicked="DeleteProductAsync" Disabled="IsDeleting">
+                @(IsDeleting ? "Удаление..." : "Удалить")
+            </Button>
+        </ModalFooter>
+    </ModalContent>
+</Modal>
+
+@code {
+    private IList<ProductDto> Products { get; set; } = [];
+    private ProductCreateModal ProductCreateModal { get; set; } = new();
+    private Modal DeleteModal { get; set; } = new();
+    private ProductDto? ProductToDelete { get; set; }
+    private string? ErrorMessage { get; set; }
+    private string? DeleteErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+    private bool IsDeleting { get; set; }
+
+    protected override Task OnInitializedAsync() => RefreshProductCollection();
+
+    private Task OpenCreateModal() => ProductCreateModal.Show();
+
+    private void OpenEditPage(ProductDto product) => NavManager.NavigateTo($"products/{product.Id}");
+
+    private async Task RefreshProductCollection()
+    {
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            Products = await DryCleanerApi.GetAllProducts();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить список изделий.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task OpenDeleteModal(ProductDto product)
+    {
+        ProductToDelete = product;
+        DeleteErrorMessage = null;
+        await DeleteModal.Show();
+    }
+
+    private async Task CloseDeleteModal()
+    {
+        if (!IsDeleting)
+            await DeleteModal.Hide();
+    }
+
+    private async Task DeleteProductAsync()
+    {
+        if (ProductToDelete is null || IsDeleting)
+            return;
+
+        DeleteErrorMessage = null;
+        IsDeleting = true;
+        try
+        {
+            await DryCleanerApi.DeleteProduct(ProductToDelete.Id);
+            await DeleteModal.Hide();
+            await RefreshProductCollection();
+        }
+        catch (ApiException)
+        {
+            DeleteErrorMessage = "Не удалось удалить изделие.";
+        }
+        catch (HttpRequestException)
+        {
+            DeleteErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsDeleting = false;
+        }
+    }
+}
