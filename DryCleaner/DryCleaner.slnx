@@ -11,5 +11,6 @@
   <Project Path="DryCleaner.Infrastructure.RabbitMq/DryCleaner.Infrastructure.RabbitMq.csproj" />
   <Project Path="DryCleaner.ServiceDefaults/DryCleaner.ServiceDefaults.csproj" Id="1e1b488f-8631-4585-b228-073ffe29777a" />
   <Project Path="DryCleaner.Tests/DryCleaner.Tests.csproj" />
+  <Project Path="DryCleaner.Wasm/DryCleaner.Wasm.csproj" />
   <Project Path="Shared/DryCleaner.Shared.csproj" Id="a2aa0df2-678a-45e0-a436-5916bd0912d1" />
 </Solution>

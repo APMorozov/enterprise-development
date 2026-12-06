@@ -34,4 +34,8 @@ builder.AddProject<Projects.DryCleaner_Generator_RabbitMq_Host>("DryCleanerGener
     .WaitFor(rabbitMq)
     .WaitFor(api);
 
+builder.AddProject<Projects.DryCleaner_Wasm>("DryCleanerClient")
+    .WithReference(api)
+    .WaitFor(api);
+
 builder.Build().Run();

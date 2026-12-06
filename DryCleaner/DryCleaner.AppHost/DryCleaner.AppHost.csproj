@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DryCleaner.Api\DryCleaner.Api.csproj" />
     <ProjectReference Include="..\DryCleaner.Generator.RabbitMq.Host\DryCleaner.Generator.RabbitMq.Host.csproj" />
+    <ProjectReference Include="..\DryCleaner.Wasm\DryCleaner.Wasm.csproj" />
   </ItemGroup>
 
 </Project>
