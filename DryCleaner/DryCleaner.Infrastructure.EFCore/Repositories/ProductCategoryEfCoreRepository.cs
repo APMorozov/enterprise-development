@@ -1,4 +1,4 @@
-﻿using DryCleaner.Domain.Entities;
+using DryCleaner.Domain.Entities;
 using DryCleaner.Domain.Interfaces;
 using DryCleaner.Infrastructure.EFCore;
 using Microsoft.EntityFrameworkCore;
@@ -77,9 +77,11 @@ public class ProductCategoryEfCoreRepository(DryCleanerDbContext context) : IRep
             throw new KeyNotFoundException(
                 $"ProductCategory with id {entity.Id} not found.");
 
-        context.Set<ProductCategory>().Update(entity);
+        existingEntity.Name = entity.Name;
+        existingEntity.RecommendedCleaningType = entity.RecommendedCleaningType;
+        existingEntity.CleaningPrice = entity.CleaningPrice;
         await context.SaveChangesAsync();
 
-        return entity;
+        return existingEntity;
     }
 }
