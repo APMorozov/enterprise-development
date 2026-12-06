@@ -1,9 +1,10 @@
 namespace DryCleaner.Wasm.Api;
 
-public class DryCleanerApiWrapper(IConfiguration configuration)
+public class DryCleanerApiWrapper(IConfiguration configuration, HttpClient httpClient)
 {
-    private readonly DryCleanerClient _client = new(new HttpClient())
+    private readonly DryCleanerClient _client = new(httpClient)
     {
+        ReadResponseAsString = true,
         BaseUrl = configuration["OpenApi:ServerUrl"]
             ?? throw new InvalidOperationException("Не задан адрес API в OpenApi:ServerUrl.")
     };
