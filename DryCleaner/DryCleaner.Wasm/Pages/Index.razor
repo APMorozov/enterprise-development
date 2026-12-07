@@ -1,5 +1,6 @@
 @page "/"
 @attribute [Authorize]
+@inject DryCleanerApiWrapper DryCleanerApi
 
 <PageTitle>Главная — DryCleaner</PageTitle>
 
@@ -10,3 +11,170 @@
         <CardText>Клиенты, категории изделий, изделия и заказы.</CardText>
     </CardBody>
 </Card>
+
+<h2 class="mt-4">Аналитика</h2>
+
+@if (ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@ErrorMessage</div>
+}
+
+<Card Class="mb-3">
+    <CardHeader>Заказы в обработке</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetInProgressOrders" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@InProgressOrders" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+<Card Class="mb-3">
+    <CardHeader>Средний срок выполнения заказов по клиентам</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetClientsAverageProcessingDays" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@AverageProcessingDays" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+<Card Class="mb-3">
+    <CardHeader>Клиенты с наибольшей суммой расходов</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetClientWhoSpentTheMostMoney" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@TopSpendingClients" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+<h3>Запросы за период</h3>
+<div class="row mb-3">
+    <div class="col-12 col-md-6">
+        <label class="form-label" for="analytic-date-from">Начало периода</label>
+        <InputDate TValue="DateTime?" Type="InputDateType.DateTimeLocal" id="analytic-date-from"
+                   @bind-Value="DateFrom" class="form-control" step="1" disabled="@IsLoading" />
+    </div>
+    <div class="col-12 col-md-6">
+        <label class="form-label" for="analytic-date-to">Конец периода</label>
+        <InputDate TValue="DateTime?" Type="InputDateType.DateTimeLocal" id="analytic-date-to"
+                   @bind-Value="DateTo" class="form-control" step="1" disabled="@IsLoading" />
+    </div>
+</div>
+
+<Card Class="mb-3">
+    <CardHeader>Пять самых активных клиентов за период</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetTopActiveClients" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@TopActiveClients" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+<Card Class="mb-3">
+    <CardHeader>Пять самых популярных категорий за период</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetMostPopularCategories" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@MostPopularCategories" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+<Card Class="mb-3">
+    <CardHeader>Пять наименее популярных категорий за период</CardHeader>
+    <CardBody>
+        <Button Color="Color.Primary" Clicked="GetLeastPopularCategories" Disabled="IsLoading">Получить</Button>
+        <MemoEdit Text="@LeastPopularCategories" AutoSize ReadOnly Class="mt-3" />
+    </CardBody>
+</Card>
+
+@code {
+    private DateTime? DateFrom { get; set; } = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime? DateTo { get; set; } = DateTime.Now;
+    private string InProgressOrders { get; set; } = "Запросите данные";
+    private string AverageProcessingDays { get; set; } = "Запросите данные";
+    private string TopSpendingClients { get; set; } = "Запросите данные";
+    private string TopActiveClients { get; set; } = "Запросите данные";
+    private string MostPopularCategories { get; set; } = "Запросите данные";
+    private string LeastPopularCategories { get; set; } = "Запросите данные";
+    private string? ErrorMessage { get; set; }
+    private bool IsLoading { get; set; }
+
+    private Task GetInProgressOrders() => LoadResult(async () =>
+    {
+        var orders = await DryCleanerApi.GetInProgressOrders();
+        InProgressOrders = ToCaption(orders.Select(order =>
+            $"№{order.Id}: {order.Client.Name}, {order.Product.Name}, {order.AcceptedAt.ToLocalTime():dd.MM.yyyy HH:mm}, {order.ProcessingDays} дн."));
+    });
+
+    private Task GetClientsAverageProcessingDays() => LoadResult(async () =>
+    {
+        var clients = await DryCleanerApi.GetClientsAverageProcessingDays();
+        AverageProcessingDays = ToCaption(clients.Select(client =>
+            $"{client.Client.Name}: {client.AverageProcessingDays:0.##} дн."));
+    });
+
+    private Task GetClientWhoSpentTheMostMoney() => LoadResult(async () =>
+    {
+        var clients = await DryCleanerApi.GetClientWhoSpentTheMostMoney();
+        TopSpendingClients = ToCaption(clients.Select(client =>
+            $"{client.Client.Name}: {client.TotalSpent:0.00} руб."));
+    });
+
+    private Task GetTopActiveClients() => LoadPeriodResult(async (from, to) =>
+    {
+        var clients = await DryCleanerApi.GetTop5MostActiveClients(from, to);
+        TopActiveClients = ToCaption(clients.Select(client =>
+            $"{client.Client.Name}: {client.OrdersCount} заказов"));
+    });
+
+    private Task GetMostPopularCategories() => LoadPeriodResult(async (from, to) =>
+    {
+        var categories = await DryCleanerApi.GetTop5MostPopularCategories(from, to);
+        MostPopularCategories = ToCaption(categories.Category.Select(category =>
+            $"{category.Category.Name}: {category.OrdersCount} заказов"));
+    });
+
+    private Task GetLeastPopularCategories() => LoadPeriodResult(async (from, to) =>
+    {
+        var categories = await DryCleanerApi.GetTop5LeastPopularCategories(from, to);
+        LeastPopularCategories = ToCaption(categories.Category.Select(category =>
+            $"{category.Category.Name}: {category.OrdersCount} заказов"));
+    });
+
+    private Task LoadPeriodResult(Func<DateTime, DateTime, Task> load)
+    {
+        ErrorMessage = null;
+        if (DateFrom is null || DateTo is null || DateFrom > DateTo)
+        {
+            ErrorMessage = "Укажите начало и конец периода. Начало не должно быть позже конца.";
+            return Task.CompletedTask;
+        }
+
+        return LoadResult(() => load(DateFrom.Value.ToUniversalTime(), DateTo.Value.ToUniversalTime()));
+    }
+
+    private async Task LoadResult(Func<Task> load)
+    {
+        if (IsLoading)
+            return;
+
+        ErrorMessage = null;
+        IsLoading = true;
+        try
+        {
+            await load();
+        }
+        catch (ApiException)
+        {
+            ErrorMessage = "Не удалось загрузить аналитику.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "Не удалось подключиться к серверу.";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private static string ToCaption(IEnumerable<string> lines)
+    {
+        var result = string.Join(Environment.NewLine, lines);
+        return string.IsNullOrEmpty(result) ? "Нет данных" : result;
+    }
+}
